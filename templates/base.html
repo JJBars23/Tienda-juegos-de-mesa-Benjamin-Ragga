@@ -104,6 +104,9 @@
                         <span class="site-nav__greeting">
                             Hola, {{ user.first_name|default:user.username }}
                         </span>
+                        <a class="button-quiet" href="{% url 'mis_pedidos' %}">
+                            Mis pedidos
+                        </a>
                         <form method="post" action="{% url 'logout' %}">
                             {% csrf_token %}
                             <button class="button-quiet" type="submit">Salir</button>

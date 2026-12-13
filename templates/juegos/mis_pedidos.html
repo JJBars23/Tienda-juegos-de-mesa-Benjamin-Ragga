@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load formatos %}
+
+{% block titulo %}Mis pedidos | Tienda de Juegos de Mesa{% endblock %}
+{% block descripcion %}Consulta el historial de tus pedidos.{% endblock %}
+
+{% block contenido %}
+<section aria-labelledby="mis-pedidos-titulo">
+    <h1 id="mis-pedidos-titulo" class="h2">Mis pedidos</h1>
+
+    {% if pedidos %}
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Código</th>
+                    <th scope="col">Juego</th>
+                    <th scope="col">Cantidad</th>
+                    <th scope="col">Total</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Comprobante</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pedido in pedidos %}
+                <tr>
+                    <td>{{ pedido.codigo }}</td>
+                    <td>{{ pedido.juego.nombre }}</td>
+                    <td>{{ pedido.cantidad_juegos }}</td>
+                    <td>${{ pedido.total_pedido|clp }} CLP</td>
+                    <td>{{ pedido.fecha_hora_pedido|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <a href="{% url 'pedido_confirmado' pedido.codigo %}">
+                            Ver comprobante
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-body-secondary">
+        Aún no tienes pedidos.
+    </p>
+    {% endif %}
+</section>
+{% endblock %}

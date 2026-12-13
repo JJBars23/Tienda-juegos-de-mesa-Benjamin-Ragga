@@ -43,6 +43,7 @@ urlpatterns = [
         views.confirmar_pedido,
         name="confirmar_pedido",
     ),
+    path("mis-pedidos/", views.mis_pedidos, name="mis_pedidos"),
     path(
         "pedidos/<uuid:codigo>/confirmado/",
         views.pedido_confirmado,

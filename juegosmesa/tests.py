@@ -1,3 +1,6 @@
+from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
+
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -5,7 +8,7 @@ from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django.test import TestCase
 from django.urls import reverse
-from urllib.parse import parse_qs, urlparse
+from django.utils import timezone
 
 from .models import Categoria, Juego, Pedido
 
@@ -432,6 +435,77 @@ class PublicOrderTests(TestCase):
             response,
             f"{reverse('login')}?next={comprobante_url}",
         )
+
+    def test_mis_pedidos_muestra_solo_los_propios_en_orden_reciente(self):
+        pedido_antiguo = Pedido.objects.create(
+            usuario=self.usuario,
+            nombre_cliente="Cliente de prueba",
+            correo_cliente=self.usuario.email,
+            telefono_cliente="123456789",
+            juego=self.juego,
+            cantidad_juegos=1,
+            total_pedido=self.juego.precio,
+        )
+        pedido_reciente = Pedido.objects.create(
+            usuario=self.usuario,
+            nombre_cliente="Cliente de prueba",
+            correo_cliente=self.usuario.email,
+            telefono_cliente="123456789",
+            juego=self.juego,
+            cantidad_juegos=2,
+            total_pedido=self.juego.precio * 2,
+        )
+        otra_cuenta = get_user_model().objects.create_user(
+            username="otra_cuenta",
+            email="otra@example.com",
+            password="Clave-segura-123",
+        )
+        pedido_ajeno = Pedido.objects.create(
+            usuario=otra_cuenta,
+            nombre_cliente="Otra cuenta",
+            correo_cliente=otra_cuenta.email,
+            telefono_cliente="987654321",
+            juego=self.juego,
+            cantidad_juegos=1,
+            total_pedido=self.juego.precio,
+        )
+        ahora = timezone.now()
+        Pedido.objects.filter(pk=pedido_antiguo.pk).update(
+            fecha_hora_pedido=ahora - timedelta(days=1)
+        )
+        Pedido.objects.filter(pk=pedido_reciente.pk).update(
+            fecha_hora_pedido=ahora
+        )
+
+        response = self.client.get(reverse("mis_pedidos"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "juegos/mis_pedidos.html")
+        self.assertEqual(
+            list(response.context["pedidos"].values_list("pk", flat=True)),
+            [pedido_reciente.pk, pedido_antiguo.pk],
+        )
+        self.assertContains(response, str(pedido_reciente.codigo))
+        self.assertContains(response, str(pedido_antiguo.codigo))
+        self.assertContains(response, "Juego para pedido")
+        self.assertContains(response, "$25.980 CLP")
+        self.assertNotContains(response, str(pedido_ajeno.codigo))
+
+    def test_visitante_no_puede_ver_mis_pedidos(self):
+        self.client.logout()
+
+        response = self.client.get(reverse("mis_pedidos"))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('mis_pedidos')}",
+        )
+
+    def test_menu_autenticado_muestra_enlace_a_mis_pedidos(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, reverse("mis_pedidos"))
+        self.assertContains(response, "Mis pedidos")
 
     def test_no_acepta_pedido_si_juego_esta_agotado(self):
         self.juego.stock = 0

@@ -344,6 +344,16 @@ def confirmar_pedido(request):
 
 
 @login_required(login_url="login")
+def mis_pedidos(request):
+    pedidos = (
+        Pedido.objects.filter(usuario=request.user)
+        .select_related("juego")
+        .order_by("-fecha_hora_pedido", "-pk")
+    )
+    return render(request, "juegos/mis_pedidos.html", {"pedidos": pedidos})
+
+
+@login_required(login_url="login")
 def pedido_confirmado(request, codigo):
     pedido = get_object_or_404(
         Pedido.objects.filter(usuario=request.user).select_related("juego"),
