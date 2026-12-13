@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import F
@@ -342,9 +343,10 @@ def confirmar_pedido(request):
     return redirect("pedido_confirmado", codigo=pedido.codigo)
 
 
+@login_required(login_url="login")
 def pedido_confirmado(request, codigo):
     pedido = get_object_or_404(
-        Pedido.objects.select_related("juego"),
+        Pedido.objects.filter(usuario=request.user).select_related("juego"),
         codigo=codigo,
     )
     return render(request, "juegos/pedido_confirmado.html", {"pedido": pedido})

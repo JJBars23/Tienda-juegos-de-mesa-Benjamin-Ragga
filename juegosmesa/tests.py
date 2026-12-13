@@ -371,6 +371,68 @@ class PublicOrderTests(TestCase):
         )
         self.assertEqual(Pedido.objects.count(), 0)
 
+    def test_comprobante_propietario_es_visible(self):
+        pedido = Pedido.objects.create(
+            usuario=self.usuario,
+            nombre_cliente="Cliente de prueba",
+            correo_cliente=self.usuario.email,
+            telefono_cliente="123456789",
+            juego=self.juego,
+            cantidad_juegos=1,
+            total_pedido=self.juego.precio,
+        )
+
+        response = self.client.get(
+            reverse("pedido_confirmado", args=[pedido.codigo])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "juegos/pedido_confirmado.html")
+        self.assertContains(response, str(pedido.codigo))
+
+    def test_comprobante_de_otra_cuenta_responde_404(self):
+        pedido = Pedido.objects.create(
+            usuario=self.usuario,
+            nombre_cliente="Cliente de prueba",
+            correo_cliente=self.usuario.email,
+            telefono_cliente="123456789",
+            juego=self.juego,
+            cantidad_juegos=1,
+            total_pedido=self.juego.precio,
+        )
+        otra_cuenta = get_user_model().objects.create_user(
+            username="otra_cuenta",
+            email="otra@example.com",
+            password="Clave-segura-123",
+        )
+        self.client.force_login(otra_cuenta)
+
+        response = self.client.get(
+            reverse("pedido_confirmado", args=[pedido.codigo])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_visitante_se_envia_a_login_al_abrir_un_comprobante(self):
+        pedido = Pedido.objects.create(
+            usuario=self.usuario,
+            nombre_cliente="Cliente de prueba",
+            correo_cliente=self.usuario.email,
+            telefono_cliente="123456789",
+            juego=self.juego,
+            cantidad_juegos=1,
+            total_pedido=self.juego.precio,
+        )
+        self.client.logout()
+        comprobante_url = reverse("pedido_confirmado", args=[pedido.codigo])
+
+        response = self.client.get(comprobante_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={comprobante_url}",
+        )
+
     def test_no_acepta_pedido_si_juego_esta_agotado(self):
         self.juego.stock = 0
         self.juego.save(update_fields=["stock"])
