@@ -1,14 +1,29 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
-from django.urls import path
 from django.conf.urls.static import static
 from django.conf import settings
+from django.urls import include, path
 from juegosmesa.forms import InicioSesionForm
+from juegosmesa.api_views import CategoriaPublicaViewSet, JuegoPublicoViewSet
 import juegosmesa.views as views
+from rest_framework.routers import DefaultRouter
+
+api_router = DefaultRouter()
+api_router.register(
+    "categorias",
+    CategoriaPublicaViewSet,
+    basename="api-categoria",
+)
+api_router.register(
+    "juegos",
+    JuegoPublicoViewSet,
+    basename="api-juego",
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path("api/", include(api_router.urls)),
     path(
         "login/",
         auth_views.LoginView.as_view(

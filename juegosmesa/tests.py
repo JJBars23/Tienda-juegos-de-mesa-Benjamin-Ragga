@@ -9,6 +9,7 @@ from django.template import Context, Template
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from .models import Categoria, Juego, Pedido
 
@@ -19,6 +20,130 @@ def cuenta_prueba():
         defaults={"email": "usuario@example.com"},
     )
     return usuario
+
+
+class CatalogApiTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.categoria_estrategia = Categoria.objects.create(
+            nombre="Estrategia"
+        )
+        self.categoria_familiar = Categoria.objects.create(
+            nombre="Familiar"
+        )
+        self.catan = Juego.objects.create(
+            nombre="Catan",
+            cantidad_jugadores=4,
+            edad_minima=10,
+            precio=24990,
+            stock=3,
+            imagen="juegos/catan.jpg",
+        )
+        self.catan.categorias.add(self.categoria_estrategia)
+        self.monopoly = Juego.objects.create(
+            nombre="Monopoly",
+            cantidad_jugadores=6,
+            edad_minima=8,
+            precio=19990,
+            stock=0,
+        )
+        self.monopoly.categorias.add(
+            self.categoria_estrategia,
+            self.categoria_familiar,
+        )
+        self.no_disponible = Juego.objects.create(
+            nombre="Juego oculto",
+            cantidad_jugadores=2,
+            edad_minima=8,
+            precio=10000,
+            stock=5,
+            disponibilidad=False,
+        )
+
+    def test_categoria_y_juegos_se_listan_sin_autenticacion(self):
+        categorias = self.api.get(reverse("api-categoria-list"))
+        juegos = self.api.get(reverse("api-juego-list"))
+
+        self.assertEqual(categorias.status_code, 200)
+        self.assertEqual(juegos.status_code, 200)
+        self.assertEqual(
+            [categoria["nombre"] for categoria in categorias.data],
+            ["Estrategia", "Familiar"],
+        )
+        self.assertEqual(
+            {juego["nombre"] for juego in juegos.data},
+            {"Catan", "Monopoly"},
+        )
+        agotado = next(
+            juego for juego in juegos.data if juego["nombre"] == "Monopoly"
+        )
+        self.assertTrue(agotado["agotado"])
+        self.assertEqual(agotado["stock"], 0)
+        self.assertEqual(
+            agotado["categorias"],
+            ["Estrategia", "Familiar"],
+        )
+
+    def test_juego_incluye_url_absoluta_de_imagen_y_precio(self):
+        response = self.api.get(reverse("api-juego-list"))
+        catan = next(
+            juego for juego in response.data if juego["nombre"] == "Catan"
+        )
+
+        self.assertEqual(catan["precio"], "24990")
+        self.assertEqual(
+            catan["imagen"],
+            "http://testserver/media/juegos/catan.jpg",
+        )
+
+    def test_busqueda_y_categoria_se_pueden_combinar(self):
+        response = self.api.get(
+            reverse("api-juego-list"),
+            {
+                "categoria": self.categoria_estrategia.pk,
+                "buscar": "cat",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([juego["nombre"] for juego in response.data], ["Catan"])
+
+    def test_detalle_no_disponible_o_inexistente_responde_404(self):
+        response_disponible = self.api.get(
+            reverse("api-juego-detail", args=[self.catan.pk])
+        )
+        response_no_disponible = self.api.get(
+            reverse("api-juego-detail", args=[self.no_disponible.pk])
+        )
+        response_inexistente = self.api.get(
+            reverse("api-juego-detail", args=[99999])
+        )
+
+        self.assertEqual(response_disponible.status_code, 200)
+        self.assertEqual(response_disponible.data["nombre"], "Catan")
+        self.assertEqual(response_no_disponible.status_code, 404)
+        self.assertEqual(response_inexistente.status_code, 404)
+
+    def test_api_publica_rechaza_escrituras(self):
+        response_post = self.api.post(
+            reverse("api-juego-list"),
+            {"nombre": "No debe crearse"},
+            format="json",
+        )
+        response_patch = self.api.patch(
+            reverse("api-juego-detail", args=[self.catan.pk]),
+            {"stock": 50},
+            format="json",
+        )
+        response_delete = self.api.delete(
+            reverse("api-juego-detail", args=[self.catan.pk])
+        )
+
+        self.assertEqual(response_post.status_code, 405)
+        self.assertEqual(response_patch.status_code, 405)
+        self.assertEqual(response_delete.status_code, 405)
+        self.catan.refresh_from_db()
+        self.assertEqual(self.catan.stock, 3)
 
 
 class CategoriaUniquenessTests(TestCase):

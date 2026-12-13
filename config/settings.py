@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'juegosmesa',
     "django.contrib.humanize",
+    'rest_framework',
 ]
 
 USE_THOUSAND_SEPARATOR = True
