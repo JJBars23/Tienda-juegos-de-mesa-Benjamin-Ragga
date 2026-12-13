@@ -533,3 +533,50 @@ class PedidoAdminTests(TestCase):
 
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, str(pedido.codigo))
+
+
+class RegistrationTests(TestCase):
+    def setUp(self):
+        self.url = reverse("registro")
+        self.data = {
+            "username": "cliente_nuevo",
+            "first_name": "Camila",
+            "email": "camila@example.com",
+            "password1": "Tablero!Azul2026",
+            "password2": "Tablero!Azul2026",
+        }
+
+    def test_registro_crea_usuario_con_nombre_correo_y_contrasena(self):
+        response = self.client.post(self.url, self.data, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        usuario = get_user_model().objects.get(username="cliente_nuevo")
+        self.assertEqual(usuario.first_name, "Camila")
+        self.assertEqual(usuario.email, "camila@example.com")
+        self.assertTrue(usuario.check_password("Tablero!Azul2026"))
+        self.assertContains(response, "Tu cuenta se creó correctamente.")
+
+    def test_registro_rechaza_correo_ya_usado_sin_distinguir_mayusculas(self):
+        get_user_model().objects.create_user(
+            username="cliente_existente",
+            email="camila@example.com",
+            password="Clave-segura-123",
+        )
+        self.data["email"] = "CAMILA@example.com"
+
+        response = self.client.post(self.url, self.data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ya existe una cuenta con este correo.")
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_registro_rechaza_contrasenas_distintas(self):
+        self.data["password2"] = "OtraClave!2026"
+
+        response = self.client.post(self.url, self.data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("password2", response.context["form"].errors)
+        self.assertFalse(
+            get_user_model().objects.filter(username="cliente_nuevo").exists()
+        )

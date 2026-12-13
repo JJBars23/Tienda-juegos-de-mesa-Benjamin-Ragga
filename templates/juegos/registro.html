@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block titulo %}Crear cuenta | Tienda de Juegos de Mesa{% endblock %}
+{% block descripcion %}Crea una cuenta para realizar pedidos en la tienda.{% endblock %}
+
+{% block contenido %}
+<section class="mx-auto" style="max-width: 34rem;" aria-labelledby="registro-titulo">
+    <h1 id="registro-titulo" class="h2">Crear cuenta</h1>
+    <p class="text-body-secondary">
+        Completa tus datos para registrarte.
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">
+                {{ field.label }}
+            </label>
+            {{ field }}
+            {% if field.help_text %}
+            <div class="form-text">{{ field.help_text }}</div>
+            {% endif %}
+            {% for error in field.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">Registrarme</button>
+    </form>
+</section>
+{% endblock %}

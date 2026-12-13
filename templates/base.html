@@ -99,6 +99,10 @@
                         </button>
                     </form>
 
+                    <a class="button-quiet" href="{% url 'registro' %}">
+                        Crear cuenta
+                    </a>
+
                     {% with unidades_en_pedido=request.session.carrito_pedido.cantidad|default:"0" %}
                     <a
                         class="cart-token"

@@ -4,7 +4,7 @@ from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import CantidadPedidoForm, PedidoPublicoForm
+from .forms import CantidadPedidoForm, PedidoPublicoForm, RegistroForm
 from .models import Categoria, Juego, Pedido
 
 
@@ -107,6 +107,25 @@ def _contexto_carrito(request, pedido_form=None):
         "carrito_valido": error is None,
     })
     return contexto
+
+
+def registro(request):
+    if request.user.is_authenticated:
+        return redirect("home")
+
+    if request.method == "POST":
+        form = RegistroForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                "Tu cuenta se creó correctamente.",
+            )
+            return redirect("home")
+    else:
+        form = RegistroForm()
+
+    return render(request, "juegos/registro.html", {"form": form})
 
 
 def Home(request):

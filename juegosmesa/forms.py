@@ -1,7 +1,34 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 
 from .models import Pedido
+
+
+class RegistroForm(UserCreationForm):
+    first_name = forms.CharField(
+        label="Nombre",
+        max_length=150,
+    )
+    email = forms.EmailField(
+        label="Correo electrónico",
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ("username", "first_name", "email")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-control"
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if get_user_model().objects.filter(email__iexact=email).exists():
+            raise ValidationError("Ya existe una cuenta con este correo.")
+        return email
 
 
 class CantidadPedidoForm(forms.Form):
