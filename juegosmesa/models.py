@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Count
@@ -51,6 +52,13 @@ class Categoria(models.Model):
 
 class Pedido(models.Model):
     codigo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="pedidos",
+        null=True,
+        blank=True,
+    )
     juego = models.ForeignKey(Juego, on_delete=models.CASCADE)
     cantidad_juegos = models.PositiveIntegerField()
     nombre_cliente = models.CharField(max_length=100)
