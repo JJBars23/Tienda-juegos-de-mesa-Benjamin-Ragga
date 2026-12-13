@@ -51,6 +51,7 @@ class CategoriaAdmin(admin.ModelAdmin):
 class PedidoAdmin(admin.ModelAdmin):
     list_display = (
         'codigo',
+        'usuario',
         'juego',
         'cantidad_juegos',
         'nombre_cliente',

@@ -70,7 +70,7 @@
     </p>
 
     <section class="border-top pt-4 mt-4" aria-labelledby="confirmar-titulo">
-        <h2 id="confirmar-titulo" class="h4">Datos para confirmar</h2>
+        <h2 id="confirmar-titulo" class="h4">Teléfono para confirmar</h2>
         <form method="post" action="{% url 'confirmar_pedido' %}">
             {% csrf_token %}
             {% for error in pedido_form.non_field_errors %}

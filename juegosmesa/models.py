@@ -56,8 +56,6 @@ class Pedido(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="pedidos",
-        null=True,
-        blank=True,
     )
     juego = models.ForeignKey(Juego, on_delete=models.CASCADE)
     cantidad_juegos = models.PositiveIntegerField()

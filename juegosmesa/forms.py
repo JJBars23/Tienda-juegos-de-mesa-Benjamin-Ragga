@@ -3,9 +3,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
-from .models import Pedido
-
-
 class RegistroForm(UserCreationForm):
     first_name = forms.CharField(
         label="Nombre",
@@ -73,16 +70,9 @@ class CantidadPedidoForm(forms.Form):
         return cantidad
 
 
-class PedidoPublicoForm(forms.ModelForm):
-    class Meta:
-        model = Pedido
-        fields = (
-            "nombre_cliente",
-            "correo_cliente",
-            "telefono_cliente",
-        )
-        widgets = {
-            "nombre_cliente": forms.TextInput(attrs={"class": "form-control"}),
-            "correo_cliente": forms.EmailInput(attrs={"class": "form-control"}),
-            "telefono_cliente": forms.TelInput(attrs={"class": "form-control"}),
-        }
+class PedidoPublicoForm(forms.Form):
+    telefono_cliente = forms.CharField(
+        label="Teléfono",
+        max_length=20,
+        widget=forms.TelInput(attrs={"class": "form-control"}),
+    )

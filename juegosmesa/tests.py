@@ -5,8 +5,17 @@ from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django.test import TestCase
 from django.urls import reverse
+from urllib.parse import parse_qs, urlparse
 
 from .models import Categoria, Juego, Pedido
+
+
+def cuenta_prueba():
+    usuario, _ = get_user_model().objects.get_or_create(
+        username="usuario_prueba",
+        defaults={"email": "usuario@example.com"},
+    )
+    return usuario
 
 
 class CategoriaUniquenessTests(TestCase):
@@ -30,6 +39,7 @@ class CategoryDeletionTests(TestCase):
 
     def create_order(self, juego):
         return Pedido.objects.create(
+            usuario=cuenta_prueba(),
             nombre_cliente="Cliente de prueba",
             correo_cliente="cliente@example.com",
             telefono_cliente="123456789",
@@ -84,6 +94,7 @@ class PedidoCodeTests(TestCase):
             stock=2,
         )
         pedido_a = Pedido.objects.create(
+            usuario=cuenta_prueba(),
             nombre_cliente="Cliente A",
             correo_cliente="a@example.com",
             telefono_cliente="111111111",
@@ -91,6 +102,7 @@ class PedidoCodeTests(TestCase):
             cantidad_juegos=1,
         )
         pedido_b = Pedido.objects.create(
+            usuario=cuenta_prueba(),
             nombre_cliente="Cliente B",
             correo_cliente="b@example.com",
             telefono_cliente="222222222",
@@ -174,6 +186,7 @@ class StorefrontTemplateTests(TestCase):
         self.assertContains(response, "Juego de prueba")
 
     def test_juegos_agotados_o_no_disponibles_responden_404_en_detalle(self):
+        self.client.force_login(cuenta_prueba())
         juegos_no_publicos = [
             Juego.objects.create(
                 nombre="Juego agotado",
@@ -205,6 +218,13 @@ class StorefrontTemplateTests(TestCase):
 
 class PublicOrderTests(TestCase):
     def setUp(self):
+        self.usuario = get_user_model().objects.create_user(
+            username="comprador",
+            first_name="Cliente de prueba",
+            email="cliente@example.com",
+            password="Clave-segura-123",
+        )
+        self.client.force_login(self.usuario)
         self.juego = Juego.objects.create(
             nombre="Juego para pedido",
             cantidad_jugadores=4,
@@ -214,8 +234,6 @@ class PublicOrderTests(TestCase):
         )
         self.checkout_url = reverse("confirmar_pedido")
         self.datos_checkout = {
-            "nombre_cliente": "Cliente de prueba",
-            "correo_cliente": "cliente@example.com",
             "telefono_cliente": "123456789",
         }
 
@@ -226,7 +244,7 @@ class PublicOrderTests(TestCase):
             {"cantidad_juegos": cantidad},
         )
 
-    def test_visitante_puede_enviar_un_pedido_y_se_descontar_el_stock(self):
+    def test_usuario_puede_pedir_y_el_pedido_usa_su_cuenta(self):
         respuesta_agregar = self.agregar_juego()
         self.assertRedirects(respuesta_agregar, reverse("carrito"))
         self.assertContains(
@@ -244,6 +262,8 @@ class PublicOrderTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "juegos/pedido_confirmado.html")
         pedido = Pedido.objects.get(nombre_cliente="Cliente de prueba")
+        self.assertEqual(pedido.usuario, self.usuario)
+        self.assertEqual(pedido.correo_cliente, self.usuario.email)
         self.assertEqual(pedido.juego, self.juego)
         self.assertEqual(pedido.cantidad_juegos, 2)
         self.assertEqual(pedido.total_pedido, 25980)
@@ -288,21 +308,68 @@ class PublicOrderTests(TestCase):
         self.juego.refresh_from_db()
         self.assertEqual(self.juego.stock, 10)
 
-    def test_correo_invalido_no_guarda_el_pedido(self):
+    def test_pedido_ignora_nombre_y_correo_enviados_por_el_cliente(self):
         self.agregar_juego()
         datos_checkout = {
             **self.datos_checkout,
-            "correo_cliente": "correo-invalido",
+            "nombre_cliente": "Nombre falso",
+            "correo_cliente": "falso@example.com",
         }
 
-        response = self.client.post(self.checkout_url, datos_checkout)
+        response = self.client.post(
+            self.checkout_url,
+            datos_checkout,
+            follow=True,
+        )
 
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "juegos/carrito.html")
-        self.assertIn("correo_cliente", response.context["pedido_form"].errors)
+        pedido = Pedido.objects.get()
+        self.assertEqual(pedido.usuario, self.usuario)
+        self.assertEqual(pedido.nombre_cliente, "Cliente de prueba")
+        self.assertEqual(pedido.correo_cliente, "cliente@example.com")
+
+    def test_visitante_que_intenta_agregar_un_juego_vuelve_a_ese_juego_al_entrar(self):
+        self.client.logout()
+        detalle_url = reverse("detalle_juego", args=[self.juego.pk])
+
+        response = self.client.post(
+            detalle_url,
+            {"cantidad_juegos": 1},
+        )
+
+        destino = urlparse(response.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(destino.path, reverse("login"))
+        self.assertEqual(parse_qs(destino.query)["next"], [detalle_url])
         self.assertEqual(Pedido.objects.count(), 0)
         self.juego.refresh_from_db()
         self.assertEqual(self.juego.stock, 4)
+
+        response = self.client.post(
+            reverse("login"),
+            {
+                "username": "comprador",
+                "password": "Clave-segura-123",
+                "next": detalle_url,
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.redirect_chain[0][0], detalle_url)
+
+    def test_visitante_no_puede_confirmar_pedido(self):
+        self.client.logout()
+
+        response = self.client.post(self.checkout_url, self.datos_checkout)
+
+        destino = urlparse(response.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(destino.path, reverse("login"))
+        self.assertEqual(
+            parse_qs(destino.query)["next"],
+            [reverse("carrito")],
+        )
+        self.assertEqual(Pedido.objects.count(), 0)
 
     def test_no_acepta_pedido_si_juego_esta_agotado(self):
         self.juego.stock = 0
@@ -467,6 +534,7 @@ class PedidoAdminTests(TestCase):
 
     def crear_pedido(self, juego, nombre, correo):
         return Pedido.objects.create(
+            usuario=self.user,
             nombre_cliente=nombre,
             correo_cliente=correo,
             telefono_cliente="123456789",
@@ -486,6 +554,7 @@ class PedidoAdminTests(TestCase):
         )
         juego.categorias.add(categoria)
         pedido = Pedido.objects.create(
+            usuario=self.user,
             nombre_cliente="Cliente de prueba",
             correo_cliente="cliente@example.com",
             telefono_cliente="123456789",
@@ -501,6 +570,8 @@ class PedidoAdminTests(TestCase):
         self.assertContains(response, "Juego de prueba")
         self.assertContains(response, "Cliente de prueba")
         self.assertContains(response, "2")
+        self.assertContains(response, "admin")
+        self.assertIn("usuario", admin.site._registry[Pedido].list_display)
         self.assertIn("fecha_hora_pedido", admin.site._registry[Pedido].list_display)
 
     def test_admin_filtra_pedidos_por_juego(self):

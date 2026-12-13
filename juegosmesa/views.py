@@ -1,7 +1,9 @@
 from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import CantidadPedidoForm, PedidoPublicoForm, RegistroForm
@@ -154,6 +156,12 @@ def Home(request):
 
 def detalle_juego(request, pk):
     if request.method == "POST":
+        if not request.user.is_authenticated:
+            return redirect_to_login(
+                reverse("detalle_juego", args=[pk]),
+                login_url=reverse("login"),
+            )
+
         with transaction.atomic():
             juego = get_object_or_404(
                 Juego.objects.select_for_update(),
@@ -265,6 +273,12 @@ def quitar_del_carrito(request, pk):
 
 @require_POST
 def confirmar_pedido(request):
+    if not request.user.is_authenticated:
+        return redirect_to_login(
+            reverse("carrito"),
+            login_url=reverse("login"),
+        )
+
     pedido_form = PedidoPublicoForm(request.POST)
     contexto = _contexto_carrito(request, pedido_form)
     juego = contexto["carrito_juego"]
@@ -308,10 +322,17 @@ def confirmar_pedido(request):
                     "Revisa las unidades disponibles."
                 )
 
-            pedido = pedido_form.save(commit=False)
-            pedido.juego = juego_actual
-            pedido.cantidad_juegos = cantidad
-            pedido.total_pedido = juego_actual.precio * cantidad
+            pedido = Pedido(
+                usuario=request.user,
+                juego=juego_actual,
+                cantidad_juegos=cantidad,
+                nombre_cliente=(
+                    request.user.get_full_name() or request.user.username
+                ),
+                correo_cliente=request.user.email,
+                telefono_cliente=pedido_form.cleaned_data["telefono_cliente"],
+                total_pedido=juego_actual.precio * cantidad,
+            )
             pedido.save()
     except StockActualizadoError as error:
         messages.error(request, str(error))
