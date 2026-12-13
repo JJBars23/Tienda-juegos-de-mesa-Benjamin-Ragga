@@ -1,12 +1,29 @@
 from django.contrib import admin
+from django.contrib.auth import views as auth_views
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import path
 from django.conf.urls.static import static
 from django.conf import settings
+from juegosmesa.forms import InicioSesionForm
 import juegosmesa.views as views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path(
+        "login/",
+        auth_views.LoginView.as_view(
+            template_name="juegos/login.html",
+            authentication_form=InicioSesionForm,
+            next_page="home",
+            redirect_authenticated_user=True,
+        ),
+        name="login",
+    ),
+    path(
+        "logout/",
+        auth_views.LogoutView.as_view(next_page="home"),
+        name="logout",
+    ),
     path("registro/", views.registro, name="registro"),
     path('', views.Home, name='home'),
     path("juegos/<int:pk>/", views.detalle_juego, name="detalle_juego"),

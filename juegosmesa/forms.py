@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
 from .models import Pedido
@@ -29,6 +29,13 @@ class RegistroForm(UserCreationForm):
         if get_user_model().objects.filter(email__iexact=email).exists():
             raise ValidationError("Ya existe una cuenta con este correo.")
         return email
+
+
+class InicioSesionForm(AuthenticationForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-control"
 
 
 class CantidadPedidoForm(forms.Form):

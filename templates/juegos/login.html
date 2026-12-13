@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block titulo %}Iniciar sesión | Tienda de Juegos de Mesa{% endblock %}
+{% block descripcion %}Inicia sesión en tu cuenta de la tienda.{% endblock %}
+
+{% block contenido %}
+<section class="mx-auto" style="max-width: 34rem;" aria-labelledby="login-titulo">
+    <h1 id="login-titulo" class="h2">Iniciar sesión</h1>
+
+    <form method="post">
+        {% csrf_token %}
+        {% if next %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+        {% for field in form %}
+        <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">
+                {{ field.label }}
+            </label>
+            {{ field }}
+            {% for error in field.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">Entrar</button>
+    </form>
+
+    <p class="mt-3">
+        ¿Aún no tienes cuenta?
+        <a href="{% url 'registro' %}">Regístrate</a>
+    </p>
+</section>
+{% endblock %}

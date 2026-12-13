@@ -321,6 +321,24 @@ select {
     transition: transform 160ms ease, box-shadow 160ms ease;
 }
 
+.site-nav__utilities {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.site-nav__utilities form {
+    margin: 0;
+}
+
+.site-nav__greeting {
+    color: var(--ink-soft);
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
 .cart-token:hover {
     transform: translateY(-2px) rotate(1deg);
     box-shadow: 0 3px 0 rgba(50, 39, 23, 0.12);
@@ -1096,6 +1114,13 @@ select {
         grid-row: 1;
         grid-template-columns: minmax(7rem, 1fr) minmax(8rem, 0.62fr) auto;
         align-items: center;
+    }
+
+    .site-nav__utilities {
+        grid-column: 3;
+        grid-row: 1;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
     }
 
     .nav-search input {

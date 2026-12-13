@@ -99,27 +99,38 @@
                         </button>
                     </form>
 
-                    <a class="button-quiet" href="{% url 'registro' %}">
-                        Crear cuenta
-                    </a>
-
-                    {% with unidades_en_pedido=request.session.carrito_pedido.cantidad|default:"0" %}
-                    <a
-                        class="cart-token"
-                        href="{% url 'carrito' %}"
-                        aria-label="Mi pedido, {{ unidades_en_pedido }} {{ unidades_en_pedido|pluralize:'unidad,unidades' }}"
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 4h2l2.1 10.1a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 1.9-1.4L21 8H6"></path>
-                            <circle cx="10" cy="20" r="1.2"></circle>
-                            <circle cx="18" cy="20" r="1.2"></circle>
-                        </svg>
-                        <span class="cart-token__count" aria-hidden="true">
-                            {{ unidades_en_pedido }}
+                    <div class="site-nav__utilities">
+                        {% if user.is_authenticated %}
+                        <span class="site-nav__greeting">
+                            Hola, {{ user.first_name|default:user.username }}
                         </span>
-                        <span class="cart-token__label">Mi pedido</span>
-                    </a>
-                    {% endwith %}
+                        <form method="post" action="{% url 'logout' %}">
+                            {% csrf_token %}
+                            <button class="button-quiet" type="submit">Salir</button>
+                        </form>
+                        {% else %}
+                        <a class="button-quiet" href="{% url 'login' %}">Entrar</a>
+                        <a class="button-quiet" href="{% url 'registro' %}">Registrarse</a>
+                        {% endif %}
+
+                        {% with unidades_en_pedido=request.session.carrito_pedido.cantidad|default:"0" %}
+                        <a
+                            class="cart-token"
+                            href="{% url 'carrito' %}"
+                            aria-label="Mi pedido, {{ unidades_en_pedido }} {{ unidades_en_pedido|pluralize:'unidad,unidades' }}"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 4h2l2.1 10.1a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 1.9-1.4L21 8H6"></path>
+                                <circle cx="10" cy="20" r="1.2"></circle>
+                                <circle cx="18" cy="20" r="1.2"></circle>
+                            </svg>
+                            <span class="cart-token__count" aria-hidden="true">
+                                {{ unidades_en_pedido }}
+                            </span>
+                            <span class="cart-token__label">Mi pedido</span>
+                        </a>
+                        {% endwith %}
+                    </div>
                 </div>
             </nav>
 

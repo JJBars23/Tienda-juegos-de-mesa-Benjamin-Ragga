@@ -580,3 +580,80 @@ class RegistrationTests(TestCase):
         self.assertFalse(
             get_user_model().objects.filter(username="cliente_nuevo").exists()
         )
+
+
+class AuthenticationSessionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="cliente",
+            first_name="Camila",
+            email="camila@example.com",
+            password="Clave-segura-123",
+        )
+
+    def test_visitante_ve_enlaces_para_entrar_y_registrarse(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, reverse("login"))
+        self.assertContains(response, reverse("registro"))
+        self.assertNotContains(response, "Salir")
+
+    def test_pagina_login_muestra_formulario_estilizado(self):
+        response = self.client.get(reverse("login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="username"')
+        self.assertContains(response, 'class="form-control"')
+
+    def test_login_valido_inicia_sesion_y_muestra_el_nombre(self):
+        response = self.client.post(
+            reverse("login"),
+            {"username": "cliente", "password": "Clave-segura-123"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+        self.assertContains(response, "Hola, Camila")
+        self.assertContains(response, "Salir")
+
+    def test_login_respeta_la_pagina_destino(self):
+        destino = reverse("carrito")
+        response = self.client.post(
+            reverse("login"),
+            {
+                "username": "cliente",
+                "password": "Clave-segura-123",
+                "next": destino,
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.redirect_chain[0][0], destino)
+
+    def test_login_invalido_no_inicia_sesion(self):
+        response = self.client.post(
+            reverse("login"),
+            {"username": "cliente", "password": "incorrecta"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+        self.assertTrue(response.context["form"].non_field_errors())
+
+    def test_logout_por_post_cierra_sesion_y_vuelve_al_inicio(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("logout"), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+        self.assertContains(response, "Entrar")
+
+    def test_logout_no_acepta_get(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("logout"))
+
+        self.assertEqual(response.status_code, 405)
