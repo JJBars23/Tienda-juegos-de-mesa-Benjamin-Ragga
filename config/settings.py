@@ -10,9 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
-import os
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -22,17 +24,20 @@ TEMPLATES_DIRS = [os.path.join(BASE_DIR, 'templates')]
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the production secret key in an environment variable!
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-local-development-only",
-)
-
 DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in (
     "1",
     "true",
     "yes",
 )
+
+# Keep a local-only fallback, but never start production without an explicit key.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be configured when DJANGO_DEBUG is False."
+        )
+    SECRET_KEY = "django-insecure-local-development-only"
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -42,6 +47,15 @@ ALLOWED_HOSTS = [
     ).split(",")
     if host.strip()
 ]
+railway_public_domain = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
+if railway_public_domain and railway_public_domain not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(railway_public_domain)
+if not DEBUG and not os.environ.get(
+    "DJANGO_ALLOWED_HOSTS"
+) and not railway_public_domain:
+    raise ImproperlyConfigured(
+        "DJANGO_ALLOWED_HOSTS must be configured when DJANGO_DEBUG is False."
+    )
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
@@ -51,6 +65,23 @@ CSRF_TRUSTED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+if railway_public_domain:
+    railway_origin = f"https://{railway_public_domain}"
+    if railway_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(railway_origin)
+if not DEBUG and not os.environ.get(
+    "DJANGO_CSRF_TRUSTED_ORIGINS"
+) and not railway_public_domain:
+    raise ImproperlyConfigured(
+        "DJANGO_CSRF_TRUSTED_ORIGINS must be configured when "
+        "DJANGO_DEBUG is False."
+    )
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
@@ -87,6 +118,7 @@ NUMBER_GROUPING = 3
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -121,7 +153,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': (
+            Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]) / "db.sqlite3"
+            if os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+            else BASE_DIR / 'db.sqlite3'
+        ),
     }
 }
 
@@ -162,9 +198,25 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": (
+            "whitenoise.storage.CompressedManifestStaticFilesStorage"
+            if not DEBUG
+            else "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
+    },
+}
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+MEDIA_ROOT = (
+    Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]) / "media"
+    if os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+    else os.path.join(BASE_DIR, 'media')
+)
 
 
 # Email
