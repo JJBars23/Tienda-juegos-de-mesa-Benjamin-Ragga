@@ -10,6 +10,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.settings import api_settings
 
 from .models import Categoria, Juego, Pedido
 
@@ -140,10 +141,240 @@ class CatalogApiTests(TestCase):
         )
 
         self.assertEqual(response_post.status_code, 405)
-        self.assertEqual(response_patch.status_code, 405)
+        self.assertEqual(response_patch.status_code, 401)
         self.assertEqual(response_delete.status_code, 405)
         self.catan.refresh_from_db()
         self.assertEqual(self.catan.stock, 3)
+
+
+class PrivateApiTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        User = get_user_model()
+        self.cliente = User.objects.create_user(
+            username="cliente_api",
+            first_name="Cliente API",
+            email="cliente-api@example.com",
+            password="Clave-segura-123",
+        )
+        self.otro_cliente = User.objects.create_user(
+            username="otro_cliente_api",
+            first_name="Otro cliente",
+            email="otro-api@example.com",
+            password="Clave-segura-123",
+        )
+        self.staff = User.objects.create_user(
+            username="staff_api",
+            email="staff-api@example.com",
+            password="Clave-segura-123",
+            is_staff=True,
+        )
+        self.juego = Juego.objects.create(
+            nombre="Juego para API",
+            cantidad_jugadores=4,
+            edad_minima=10,
+            precio=15990,
+            stock=4,
+        )
+        self.juego_no_disponible = Juego.objects.create(
+            nombre="Juego privado para staff",
+            cantidad_jugadores=2,
+            edad_minima=8,
+            precio=9900,
+            stock=0,
+            disponibilidad=False,
+        )
+
+    def token_para(self, usuario):
+        response = APIClient().post(
+            reverse("api-token-obtain"),
+            {
+                "username": usuario.username,
+                "password": "Clave-segura-123",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def autenticar_como(self, usuario):
+        tokens = self.token_para(usuario)
+        self.api.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
+        )
+        return tokens
+
+    def test_jwt_entrega_tokens_y_access_dura_30_minutos(self):
+        response = APIClient().post(
+            reverse("api-token-obtain"),
+            {
+                "username": self.cliente.username,
+                "password": "Clave-segura-123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+        self.assertEqual(api_settings.ACCESS_TOKEN_LIFETIME, timedelta(minutes=30))
+
+        response_refresh = APIClient().post(
+            reverse("api-token-refresh"),
+            {"refresh": response.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(response_refresh.status_code, 200)
+        self.assertIn("access", response_refresh.data)
+
+    def test_pedidos_privados_sin_token_responden_401(self):
+        response = self.api.get(reverse("api-pedido-list"))
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_cliente_solo_lista_y_abre_sus_pedidos(self):
+        pedido_propio = Pedido.objects.create(
+            usuario=self.cliente,
+            juego=self.juego,
+            cantidad_juegos=1,
+            nombre_cliente=self.cliente.first_name,
+            correo_cliente=self.cliente.email,
+            telefono_cliente="111111111",
+            total_pedido=self.juego.precio,
+        )
+        pedido_ajeno = Pedido.objects.create(
+            usuario=self.otro_cliente,
+            juego=self.juego,
+            cantidad_juegos=1,
+            nombre_cliente=self.otro_cliente.first_name,
+            correo_cliente=self.otro_cliente.email,
+            telefono_cliente="222222222",
+            total_pedido=self.juego.precio,
+        )
+        self.autenticar_como(self.cliente)
+
+        response_lista = self.api.get(reverse("api-pedido-list"))
+        response_propio = self.api.get(
+            reverse("api-pedido-detail", args=[pedido_propio.pk])
+        )
+        response_ajeno = self.api.get(
+            reverse("api-pedido-detail", args=[pedido_ajeno.pk])
+        )
+
+        self.assertEqual(response_lista.status_code, 200)
+        self.assertEqual(len(response_lista.data), 1)
+        self.assertEqual(response_lista.data[0]["id"], pedido_propio.pk)
+        self.assertEqual(response_propio.status_code, 200)
+        self.assertEqual(response_ajeno.status_code, 404)
+
+    def test_api_crea_pedido_del_dueno_del_token_y_descuenta_stock(self):
+        self.autenticar_como(self.cliente)
+
+        response = self.api.post(
+            reverse("api-pedido-list"),
+            {
+                "juego": self.juego.pk,
+                "cantidad_juegos": 2,
+                "telefono_cliente": "123456789",
+                "usuario": self.otro_cliente.pk,
+                "nombre_cliente": "Nombre falso",
+                "correo_cliente": "falso@example.com",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        pedido = Pedido.objects.get(codigo=response.data["codigo"])
+        self.assertEqual(pedido.usuario, self.cliente)
+        self.assertEqual(pedido.nombre_cliente, "Cliente API")
+        self.assertEqual(pedido.correo_cliente, "cliente-api@example.com")
+        self.assertEqual(pedido.telefono_cliente, "123456789")
+        self.juego.refresh_from_db()
+        self.assertEqual(self.juego.stock, 2)
+
+    def test_api_rechaza_cantidad_invalida_o_stock_insuficiente(self):
+        self.autenticar_como(self.cliente)
+        url = reverse("api-pedido-list")
+
+        for cantidad in (0, 6, 5):
+            with self.subTest(cantidad=cantidad):
+                response = self.api.post(
+                    url,
+                    {
+                        "juego": self.juego.pk,
+                        "cantidad_juegos": cantidad,
+                        "telefono_cliente": "123456789",
+                    },
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(Pedido.objects.count(), 0)
+        self.juego.refresh_from_db()
+        self.assertEqual(self.juego.stock, 4)
+
+    def test_pedidos_no_se_pueden_modificar_ni_eliminar_por_api(self):
+        pedido = Pedido.objects.create(
+            usuario=self.cliente,
+            juego=self.juego,
+            cantidad_juegos=1,
+            nombre_cliente=self.cliente.first_name,
+            correo_cliente=self.cliente.email,
+            telefono_cliente="111111111",
+            total_pedido=self.juego.precio,
+        )
+        self.autenticar_como(self.cliente)
+        url = reverse("api-pedido-detail", args=[pedido.pk])
+
+        respuesta_put = self.api.put(url, {}, format="json")
+        respuesta_patch = self.api.patch(url, {}, format="json")
+        respuesta_delete = self.api.delete(url)
+
+        self.assertEqual(respuesta_put.status_code, 405)
+        self.assertEqual(respuesta_patch.status_code, 405)
+        self.assertEqual(respuesta_delete.status_code, 405)
+
+    def test_solo_staff_puede_ver_y_actualizar_juego_no_disponible(self):
+        url = reverse(
+            "api-juego-detail",
+            args=[self.juego_no_disponible.pk],
+        )
+        respuesta_publica = self.api.get(url)
+        self.assertEqual(respuesta_publica.status_code, 404)
+
+        respuesta_sin_token = self.api.patch(
+            url,
+            {"stock": 5},
+            format="json",
+        )
+        self.assertEqual(respuesta_sin_token.status_code, 401)
+
+        self.autenticar_como(self.cliente)
+        respuesta_cliente = self.api.patch(
+            url,
+            {"stock": 5},
+            format="json",
+        )
+        self.assertEqual(respuesta_cliente.status_code, 403)
+
+        self.autenticar_como(self.staff)
+        respuesta_staff_get = self.api.get(url)
+        respuesta_staff_patch = self.api.patch(
+            url,
+            {
+                "precio": "12000",
+                "stock": 5,
+                "disponibilidad": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(respuesta_staff_get.status_code, 200)
+        self.assertFalse(respuesta_staff_get.data["disponibilidad"])
+        self.assertEqual(respuesta_staff_patch.status_code, 200)
+        self.assertEqual(respuesta_staff_patch.data["stock"], 5)
+        self.juego_no_disponible.refresh_from_db()
+        self.assertTrue(self.juego_no_disponible.disponibilidad)
 
 
 class CategoriaUniquenessTests(TestCase):

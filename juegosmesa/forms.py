@@ -3,6 +3,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
+from .validators import validar_cantidad_pedido
+
+
 class RegistroForm(UserCreationForm):
     first_name = forms.CharField(
         label="Nombre",
@@ -59,14 +62,7 @@ class CantidadPedidoForm(forms.Form):
 
     def clean_cantidad_juegos(self):
         cantidad = self.cleaned_data["cantidad_juegos"]
-        if cantidad > self.juego.stock:
-            unidad = "unidad" if self.juego.stock == 1 else "unidades"
-            disponible = "disponible" if self.juego.stock == 1 else "disponibles"
-            raise ValidationError(
-                f"Solo hay {self.juego.stock} {unidad} {disponible}."
-            )
-        if cantidad > 5:
-            raise ValidationError("La cantidad debe estar entre 1 y 5.")
+        validar_cantidad_pedido(cantidad, self.juego)
         return cantidad
 
 

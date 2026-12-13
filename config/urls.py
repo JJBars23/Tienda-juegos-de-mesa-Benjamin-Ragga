@@ -5,9 +5,14 @@ from django.conf.urls.static import static
 from django.conf import settings
 from django.urls import include, path
 from juegosmesa.forms import InicioSesionForm
-from juegosmesa.api_views import CategoriaPublicaViewSet, JuegoPublicoViewSet
+from juegosmesa.api_views import (
+    CategoriaPublicaViewSet,
+    JuegoPublicoViewSet,
+    PedidoViewSet,
+)
 import juegosmesa.views as views
 from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 api_router = DefaultRouter()
 api_router.register(
@@ -20,9 +25,12 @@ api_router.register(
     JuegoPublicoViewSet,
     basename="api-juego",
 )
+api_router.register("pedidos", PedidoViewSet, basename="api-pedido")
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path("api/token/", TokenObtainPairView.as_view(), name="api-token-obtain"),
+    path("api/token/refresh/", TokenRefreshView.as_view(), name="api-token-refresh"),
     path("api/", include(api_router.urls)),
     path(
         "login/",

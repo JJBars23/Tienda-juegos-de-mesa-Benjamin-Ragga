@@ -2,20 +2,16 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
-from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import CantidadPedidoForm, PedidoPublicoForm, RegistroForm
 from .models import Categoria, Juego, Pedido
+from .services import PedidoNoValido, crear_pedido
 
 
 CARRITO_SESSION_KEY = "carrito_pedido"
-
-
-class StockActualizadoError(Exception):
-    pass
 
 
 def _carrito_actual(request):
@@ -296,46 +292,13 @@ def confirmar_pedido(request):
         return render(request, "juegos/carrito.html", contexto)
 
     try:
-        with transaction.atomic():
-            juego_actual = Juego.objects.select_for_update().filter(
-                pk=juego.pk,
-                disponibilidad=True,
-            ).first()
-            if juego_actual is None:
-                raise StockActualizadoError(
-                    f"{juego.nombre} ya no está disponible."
-                )
-            if juego_actual.stock < cantidad:
-                unidad = "unidad" if juego_actual.stock == 1 else "unidades"
-                raise StockActualizadoError(
-                    f"Solo quedan {juego_actual.stock} {unidad} de "
-                    f"{juego_actual.nombre}."
-                )
-
-            actualizadas = Juego.objects.filter(
-                pk=juego_actual.pk,
-                disponibilidad=True,
-                stock__gte=cantidad,
-            ).update(stock=F("stock") - cantidad)
-            if not actualizadas:
-                raise StockActualizadoError(
-                    f"El stock de {juego_actual.nombre} cambió. "
-                    "Revisa las unidades disponibles."
-                )
-
-            pedido = Pedido(
-                usuario=request.user,
-                juego=juego_actual,
-                cantidad_juegos=cantidad,
-                nombre_cliente=(
-                    request.user.get_full_name() or request.user.username
-                ),
-                correo_cliente=request.user.email,
-                telefono_cliente=pedido_form.cleaned_data["telefono_cliente"],
-                total_pedido=juego_actual.precio * cantidad,
-            )
-            pedido.save()
-    except StockActualizadoError as error:
+        pedido = crear_pedido(
+            usuario=request.user,
+            juego_id=juego.pk,
+            cantidad=cantidad,
+            telefono=pedido_form.cleaned_data["telefono_cliente"],
+        )
+    except PedidoNoValido as error:
         messages.error(request, str(error))
         return redirect("carrito")
 
