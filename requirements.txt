@@ -6,5 +6,3 @@ pillow==13.0.0
 PyJWT==2.15.1
 sqlparse==0.6.1
 tzdata==2026.6
-gunicorn==23.0.0
-whitenoise==6.11.0
